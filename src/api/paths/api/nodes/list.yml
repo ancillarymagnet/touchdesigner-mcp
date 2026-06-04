@@ -25,6 +25,26 @@ get:
         type: boolean
         description: Include node properties in response
         default: false
+    - name: depth
+      description: How many levels of descendants to traverse. 1 = immediate children only (default). Higher values recurse, which can be expensive on large projects.
+      in: query
+      required: false
+      schema:
+        type: integer
+        description: Traversal depth (>=1). Default 1 (immediate children only).
+        default: 1
+        minimum: 1
+        maximum: 10
+    - name: maxNodes
+      description: Maximum number of nodes to collect before truncating, to bound work on large networks.
+      in: query
+      required: false
+      schema:
+        type: integer
+        description: Hard cap on returned nodes. Default 500.
+        default: 500
+        minimum: 1
+        maximum: 5000
   responses:
     "200":
       description: List of nodes matching the specified criteria

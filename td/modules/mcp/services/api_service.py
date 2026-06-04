@@ -164,20 +164,33 @@ class TouchDesignerApiService(IApiService):
 		node_info = self._get_node_summary(node)
 		return success_result(node_info)
 
-	def get_node_errors(self, node_path: str) -> Result:
-		"""Collect error messages for the specified node and its children"""
+	def get_node_errors(self, node_path: str, recurse: bool = True) -> Result:
+		"""Collect error messages for the specified node, optionally including children
+
+		Args:
+		    node_path: Path to the node to inspect
+		    recurse: Also collect errors from descendants (default True). Recursing
+		        a large subtree runs synchronously on TD's main thread and can be
+		        expensive; pass False to inspect only this node.
+		"""
 
 		node = td.op(node_path)
 
 		if node is None or not node.valid:
 			return error_result(f"Node not found at path: {node_path}")
 
+		# Query params arrive as strings; coerce "false"/"0"/"no"/"" to False.
+		if isinstance(recurse, str):
+			recurse = recurse.strip().lower() not in ("false", "0", "no", "")
+		else:
+			recurse = bool(recurse)
+
 		# Use TouchDesigner's built-in errors() method
 		all_errors = []
 		if hasattr(node, "errors") and callable(node.errors):
 			try:
-				# errors(recurse=True) returns a string with newline-separated error messages
-				error_output = node.errors(recurse=True)
+				# errors(recurse=...) returns a string with newline-separated error messages
+				error_output = node.errors(recurse=recurse)
 				if error_output:
 					# Parse the error output into structured data
 					error_lines = error_output.strip().split("\n")
@@ -243,6 +256,8 @@ class TouchDesignerApiService(IApiService):
 		parent_path: str,
 		pattern: Optional[str] = None,
 		include_properties: bool = False,
+		depth: int = 1,
+		max_nodes: int = 500,
 	) -> Result:
 		"""Get nodes under the specified parent path, optionally filtered by pattern
 
@@ -250,6 +265,9 @@ class TouchDesignerApiService(IApiService):
 		    parent_path: Path to the parent node
 		    pattern: Pattern to filter nodes by name (e.g. "text*" for all nodes starting with "text")
 		    include_properties: Whether to include full node properties (default False for better performance)
+		    depth: Levels of descendants to traverse (>=1, default 1 = immediate children only).
+		        Higher values recurse, which can be expensive on large projects.
+		    max_nodes: Hard cap on the number of nodes collected before truncating (default 500).
 
 		Returns:
 		    Result: Success with list of nodes or error
@@ -259,15 +277,39 @@ class TouchDesignerApiService(IApiService):
 		if parent_node is None or not parent_node.valid:
 			raise error_result(f"Parent node not found at path: {parent_path}")
 
-		if pattern:
+		# Query params arrive as strings; coerce defensively. Bounding depth and
+		# count keeps a single call from walking an entire large project, which
+		# runs synchronously on TD's main thread and can hang the process.
+		try:
+			depth = max(1, int(depth))
+		except (TypeError, ValueError):
+			depth = 1
+		try:
+			max_nodes = max(1, int(max_nodes))
+		except (TypeError, ValueError):
+			max_nodes = 500
+
+		# Treat the wildcard default "*" as "no name filter" so it does not turn
+		# into an unbounded findChildren(name="*") across every descendant.
+		if pattern and pattern != "*":
 			log_message(
-				f"Calling parent_node.findChildren(name='{pattern}')",
+				f"Calling parent_node.findChildren(name='{pattern}', depth={depth})",
 				LogLevel.DEBUG,
 			)
-			nodes = parent_node.findChildren(name=pattern)
+			nodes = parent_node.findChildren(name=pattern, depth=depth)
 		else:
-			log_message("Calling parent_node.findChildren(depth=1)", LogLevel.DEBUG)
-			nodes = parent_node.findChildren(depth=1)
+			log_message(
+				f"Calling parent_node.findChildren(depth={depth})", LogLevel.DEBUG
+			)
+			nodes = parent_node.findChildren(depth=depth)
+
+		if len(nodes) > max_nodes:
+			log_message(
+				f"get_nodes: {len(nodes)} nodes under {parent_path} (depth={depth}); "
+				f"truncating to {max_nodes}",
+				LogLevel.WARNING,
+			)
+			nodes = nodes[:max_nodes]
 
 		if include_properties:
 			node_summaries = [self._get_node_summary(node) for node in nodes]

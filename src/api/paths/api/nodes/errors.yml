@@ -9,6 +9,14 @@ get:
       required: true
       schema:
         type: string
+    - description: Whether to also collect errors from descendant nodes. Recursing a large subtree can be expensive; set false to inspect only the node itself.
+      in: query
+      name: recurse
+      required: false
+      schema:
+        type: boolean
+        description: Recurse into children when collecting errors. Default true.
+        default: true
   responses:
     "200":
       description: Node error report
