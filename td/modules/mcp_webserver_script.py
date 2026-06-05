@@ -17,18 +17,29 @@ except Exception as e:
 	print(f"[ERROR] Failed to setup modules: {str(e)}")
 
 
+# Route startup chatter through the logging module so it honours the quiet
+# mode (utils.config.DEBUG). Falls back to silent if logging isn't available.
+try:
+	from utils.logging import log_message as _log_message
+	from utils.types import LogLevel as _LogLevel
+
+	def _log(message):
+		_log_message(message, _LogLevel.DEBUG)
+except Exception:
+
+	def _log(message):
+		pass
+
+
 def onServerStart(webServerDAT):
-	print("HTTP server started")
 	"""Called when the web server starts"""
-	print("======================================================")
-	print("=========== HTTP SERVER STARTED ===========")
-	print("======================================================")
+	_log("MCP WebServer started")
 	return
 
 
 def onServerStop(webServerDAT):
 	"""Called when the web server stops"""
-	print("HTTP server stopped")
+	_log("MCP WebServer stopped")
 	return
 
 
@@ -60,7 +71,7 @@ class ModuleFactory:
 			module = __import__(module_name, fromlist=["*"])
 			self._modules[module_name] = module
 			self._import_status[module_name] = True
-			print(f"MCP: Successfully loaded module: {module_name}")
+			_log(f"MCP: loaded module: {module_name}")
 		except ImportError as e:
 			self._modules[module_name] = None
 			self._import_status[module_name] = False
@@ -74,7 +85,7 @@ class ControllerManager:
 	"""
 
 	def __init__(self, module_factory: ModuleFactory):
-		print("MCP: Initializing ControllerManager")
+		_log("MCP: Initializing ControllerManager")
 		from mcp.controllers.api_controller import api_controller_openapi
 
 		self.module_factory = module_factory
@@ -131,4 +142,4 @@ if log_module:
 	log_level = types_module.LogLevel.INFO if types_module else "INFO"
 	log_module.log_message("TouchDesigner MCP WebServer Script initialized", log_level)
 
-print("TouchDesigner MCP WebServer Script (entry point) initialization completed")
+_log("TouchDesigner MCP WebServer Script (entry point) initialization completed")
