@@ -2,8 +2,9 @@
 import json
 import inspect
 import re
-from utils.types import Result
+from utils.types import Result, LogLevel
 from utils.result import error_result
+from utils.logging import log_message
 
 # Service instance singleton pattern
 _api_service_instance = None
@@ -26,7 +27,7 @@ def {{operationId}}(body: str = None, **kwargs) -> Result:
     Auto-generated handler for operation: {{operationId}}
     """
     try:
-        print(f"[DEBUG] Handler '{{operationId}}' called with body: {body}, kwargs: {kwargs}")
+        log_message(f"Handler '{{operationId}}' called with body: {body}, kwargs: {kwargs}", LogLevel.DEBUG)
         service_method = getattr(get_api_service(), "{{operationId}}", None)
         if not callable(service_method):
             return error_result("Service method '{{operationId}}' not implemented")
